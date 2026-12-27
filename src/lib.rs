@@ -950,7 +950,10 @@ impl Inner {
 impl Mock {
     fn maybe_wakeup_reader(&mut self) {
         match self.inner.action(DebugMessageSource::Write) {
-            Some(&mut Action::Read(_)) | Some(&mut Action::ReadError(_)) | None => {
+            Some(&mut Action::Read(_))
+            | Some(&mut Action::ReadError(_))
+            | Some(&mut Action::Wait(_))
+            | None => {
                 if let Some(waker) = self.inner.read_wait.take() {
                     waker.wake();
                 }

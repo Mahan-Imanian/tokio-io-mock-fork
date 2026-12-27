@@ -787,3 +787,31 @@ async fn debug_message_callback() {
     assert_eq!(&*dbgmsg.lock().unwrap(), "WWW");
     
 }
+
+#[tokio::test(start_paused = true)]
+async fn write_wakes_reader_before_wait() {
+    let mock = Builder::new()
+        .write(b"ping")
+        .wait(Duration::from_millis(100))
+        .read(b"pong")
+        .build();
+    let (mut r, mut w) = tokio::io::split(mock);
+
+    let start = Instant::now();
+    let reader = tokio::spawn(async move {
+        let mut buf = [0; 4];
+        r.read_exact(&mut buf).await.expect("read 1");
+        buf
+    });
+    // Let the reader start waiting before the write
+    tokio::task::yield_now().await;
+
+    w.write_all(b"ping").await.expect("write 1");
+
+    let buf = tokio::time::timeout(Duration::from_secs(5), reader)
+        .await
+        .expect("reader was not woken")
+        .unwrap();
+    assert_eq!(&buf, b"pong");
+    assert!(start.elapsed() < Duration::from_secs(1));
+}
